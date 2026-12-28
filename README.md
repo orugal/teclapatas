@@ -75,8 +75,8 @@ Es normal desconfiar de un programa que reacciona a tu teclado. Teclapatas **no 
 **Si quieres verificarlo por tu cuenta:**
 
 - **Analízalo** antes de abrirlo en [VirusTotal](https://www.virustotal.com), que lo revisa con muchos antivirus a la vez.
-- **Comprueba que nadie lo alteró.** GitHub compila cada versión a partir de este código y publica su huella en `SHA256.txt`. Compárala con la de tu archivo en PowerShell: `Get-FileHash .\Teclapatas.exe`
-- **Compílalo tú.** Baja el código y abre `build.bat`. Usa el compilador que ya trae Windows.
+- **Comprueba que nadie lo alteró.** Cada versión trae su huella en `SHA256.txt`. Compárala con la de tu archivo en PowerShell: `Get-FileHash .\Teclapatas.exe`
+- **Compílalo tú.** El `.exe` publicado lo compilé yo con el código de esta página. Si prefieres no usarlo, haz el tuyo: baja el código (**Code → Download ZIP**), descomprímelo y abre `build.bat`. Usa el compilador que ya trae Windows, así que no instalas nada. Tu archivo hará lo mismo, aunque su huella será distinta porque lo compiló otro equipo.
 
 Descárgalo solo desde esta página. No respondo por copias subidas a otros sitios.
 
