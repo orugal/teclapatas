@@ -316,6 +316,9 @@ namespace Teclapatas
                 string url = link[1];
                 if (url.Length > 0) Add(donate.DropDownItems, link[0], false, delegate { Open(url); });
             }
+            if (Lang.Spanish && Config.BreBKey.Length > 0)
+                Add(donate.DropDownItems, "Bre-B (Colombia): copiar llave " + Config.BreBKey, false, delegate { CopyBreB(); });
+
             // Con un solo enlace no hace falta submenu: el clic va directo.
             if (donate.DropDownItems.Count == 1)
             {
@@ -324,6 +327,19 @@ namespace Teclapatas
                 donate.Click += delegate { Open(only); };
             }
             menu.Items.Add(donate);
+        }
+
+        private void CopyBreB()
+        {
+            try
+            {
+                Clipboard.SetText(Config.BreBKey);
+                pet.Say("¡Gracias! Llave copiada: " + Config.BreBKey, 7);
+            }
+            catch (System.Runtime.InteropServices.ExternalException)    // otro programa tiene ocupado el portapapeles
+            {
+                pet.Say("Mi llave Bre-B es " + Config.BreBKey, 10);
+            }
         }
 
         private static string FirstDonationLink()

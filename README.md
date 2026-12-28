@@ -95,10 +95,8 @@ Si quieres apoyar mi trabajo, puedes invitarme un café con una donación:
 
 </div>
 
-- 🌎 **Desde cualquier país:** por PayPal, con los enlaces de arriba.
-<!-- BRE-B: escribe tu llave en la línea siguiente y quita este comentario para mostrarla.
-- 🇨🇴 **Desde Colombia:** por Bre-B, desde la app de tu banco, a la llave **`@TU_LLAVE`** a nombre de Farez Prieto.
--->
+- 🇨🇴 **Desde Colombia:** por Bre-B, desde la app de tu banco, a la llave **`@CJI849`** a nombre de Farez Prieto. Antes de enviar, confirma que salga ese nombre.
+- 🌎 **Desde cualquier otro país:** por PayPal, con los enlaces de arriba.
 
 Donar es opcional y no desbloquea nada: todo está disponible para todos. También ayudas dejando una ⭐ en el repositorio o compartiéndolo.
 
