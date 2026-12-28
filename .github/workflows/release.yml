@@ -1,0 +1,34 @@
+name: Compilar
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar
+        shell: cmd
+        run: build.bat
+      - name: Calcular SHA-256
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash bin/Teclapatas.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  Teclapatas.exe" | Out-File -Encoding ascii bin/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Teclapatas
+          path: bin/
+      - name: Publicar release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: cmd
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create %GITHUB_REF_NAME% bin/Teclapatas.exe bin/SHA256.txt --generate-notes
