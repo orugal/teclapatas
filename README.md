@@ -22,6 +22,7 @@ Gratis · Windows 10 y 11 · Sin instalación · Código abierto
 - **Usa el mouse.** Si lo mueves, la pata derecha se va al mouse. Si juegas, queda una pata en cada uno. ¿Eres zurdo? Activa el **modo zurdo** en el menú.
 - **Juega con mando.** Si usas solo el mando, lo agarra con las dos patas: se mueve con tus palancas, aprieta los gatillos y prende una luz del color de cada botón. Funciona con mandos de Xbox y con la mayoría de los demás que reconoce Windows.
 - **Vive la partida.** Si la cosa se pone intensa, hace caras: grita, aprieta los dientes y cierra los ojos.
+- **Habla contigo.** Mueve la boca cuando hablas por el micrófono, ideal para directos. Se activa en el menú, en **Mover la boca con el micrófono**, donde también eliges cuál usar.
 - **Cuida tus baterías.** Muestra la carga del mouse, el teclado y el mando inalámbricos cuando Windows la informa, y avisa si queda poca.
 - **Tiene su genio.** Se concentra si vas rápido, te sigue con la mirada y se duerme si no haces nada.
 - **Lleva la cuenta** de cuántas teclas pulsaste hoy.
@@ -44,6 +45,13 @@ Haz **clic derecho** sobre la mascota para cambiar todo (también el color del m
 <summary>¿No ves la batería de tu mouse o teclado?</summary>
 
 Funciona con aparatos **Bluetooth** que informan su carga a Windows. Los que usan su propio receptor USB (2,4 GHz) casi nunca la comparten, así que la mascota no muestra nada. En los mandos de Xbox el nivel es aproximado: baja, media o llena.
+
+</details>
+
+<details>
+<summary>¿No mueve la boca cuando hablas?</summary>
+
+Solo funciona mientras **otro programa esté usando el micrófono**, como el juego, Discord o el del directo. Revisa también que en el menú esté elegido el mismo micrófono que usa ese programa.
 
 </details>
 
@@ -81,6 +89,7 @@ Es normal desconfiar de un programa que reacciona a tu teclado. Teclapatas **no 
 | --- | --- | --- |
 | ¿Guarda lo que escribo? | **No.** Solo mira de qué lado está la tecla, para mover esa pata, e ignora la repetición si la dejas presionada. Después la olvida. | [`InputListener.cs`](src/InputListener.cs) |
 | ¿Y el mouse y el mando? | Solo mira cuánto se mueven y qué botones presionas, para imitarlos. Tampoco los guarda. | [`InputListener.cs`](src/InputListener.cs) y [`GamepadReader.cs`](src/GamepadReader.cs) |
+| ¿Escucha mi micrófono? | **No.** Si activas la opción, solo le pregunta a Windows qué tan fuerte suena: un número, sin audio. Viene apagada. | [`VoiceMeter.cs`](src/VoiceMeter.cs) |
 | ¿Qué más revisa? | La batería de tus aparatos, preguntándole a Windows. Puedes apagarlo en el menú. | [`BatteryReader.cs`](src/BatteryReader.cs) |
 | ¿Envía datos por internet? | **No.** No tiene código de red. Solo abre tu navegador si haces clic en GitHub o en donar. | [Carpeta `src`](src) |
 | ¿Me rastrea? | **No.** Sin cuentas, anuncios ni estadísticas de uso. | [Carpeta `src`](src) |
@@ -138,6 +147,7 @@ Está hecho en C# y dibujado con vectores, sin dependencias externas. Para compi
 | `src/InputListener.cs` | Lectura del teclado y el mouse |
 | `src/GamepadReader.cs` | Lectura del mando |
 | `src/BatteryReader.cs` | Batería de los aparatos inalámbricos |
+| `src/VoiceMeter.cs` | Volumen del micrófono, para mover la boca |
 | `src/PetAnimator.cs` | Movimiento y estados de ánimo |
 | `src/PetRenderer.cs` | Dibujo |
 | `src/PetWindow.cs` | Ventana y menú |

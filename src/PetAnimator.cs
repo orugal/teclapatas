@@ -72,7 +72,7 @@ namespace Teclapatas
         public PetAnimator(int seed) { random = new Random(seed); }
 
         /// <summary>True si conviene dibujar a toda velocidad; si no, basta con pocos cuadros.</summary>
-        public bool Busy { get { return sinceKey < 1.5f || sincePad < 0.5f || Hold > 0.01f && Hold < 0.99f || sinceMouse < 0.5f || Grip > 0.01f && Grip < 0.99f || happyLeft > 0 || Particles.Count > 0 && Mood != Mood.Sleep; } }
+        public bool Busy { get { return sinceKey < 1.5f || sinceVoice < 0.6f || sincePad < 0.5f || Hold > 0.01f && Hold < 0.99f || sinceMouse < 0.5f || Grip > 0.01f && Grip < 0.99f || happyLeft > 0 || Particles.Count > 0 && Mood != Mood.Sleep; } }
 
         public void Key(bool left)
         {
@@ -129,6 +129,23 @@ namespace Teclapatas
             onPad = false;
             sinceMouse = 0;
         }
+
+        /// <summary>Que tan abierta esta la boca al hablar, de 0 a 1.</summary>
+        public float Mouth;
+        public bool Talking { get { return sinceVoice < 0.35f; } }
+        private float mouthGoal, noise = 0.01f, loud = 0.12f, sinceVoice = 99f;
+
+        /// <summary>Volumen del microfono. Aprende el ruido de fondo y que tan fuerte habla cada quien.</summary>
+        public void Voice(float level, float dt)
+        {
+            noise += (level - noise) * Math.Min(1, dt * (level < noise ? 4f : 0.12f));
+            float start = Math.Max(0.012f, noise * 2.2f);
+            loud = Math.Max(start * 3, Math.Max(level, loud - loud * dt * 0.15f));
+            mouthGoal = level <= start ? 0 : (float)Math.Sqrt(Math.Min(1, (level - start) / (loud * 0.8f - start)));
+            if (mouthGoal > 0.15f) sinceVoice = 0;
+        }
+
+        public void Silence() { mouthGoal = 0; sinceVoice = 99f; }
 
         /// <summary>Estado del mando en cada lectura.</summary>
         public void Pad(PadState now)
@@ -257,12 +274,14 @@ namespace Teclapatas
             sinceMouse += dt;
             StepMouse(dt);
             StepPad(dt);
+            sinceVoice += dt;
+            Mouth += (mouthGoal - Mouth) * Math.Min(1, dt * (mouthGoal > Mouth ? 28 : 16));
             happyLeft = Math.Max(0, happyLeft - dt);
             Rate *= (float)Math.Exp(-dt / RateWindow);
             if (bubbleLeft > 0) { bubbleLeft -= dt; if (bubbleLeft <= 0) Bubble = null; }
 
             Mood = happyLeft > 0 ? Mood.Happy
-                 : Math.Min(sincePad, Math.Min(sinceKey, sinceMouse)) > SleepAfter ? Mood.Sleep
+                 : Math.Min(Math.Min(sincePad, sinceVoice), Math.Min(sinceKey, sinceMouse)) > SleepAfter ? Mood.Sleep
                  : intense ? Mood.Fast
                  : (onPad ? sincePress : sinceKey) > 0.9f ? Mood.Idle
                  : Rate > FastRate && !onPad ? Mood.Fast : Mood.Typing;

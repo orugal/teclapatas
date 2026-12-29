@@ -151,6 +151,16 @@ namespace Teclapatas
                 hot.Mood = Mood.Fast; hot.Grimace = i;
                 Save(dir, "hot" + i, hot, i == 1, i == 1 ? Coats.Dogs[0] : Coats.Cats[i == 0 ? 0 : 4], i == 2 ? 3 : 0, (Headphones)i, false, i == 2 ? 7 : 1);
             }
+            for (int i = 0; i < 4; i++)
+            {
+                PetAnimator talk = i < 2 ? Simulate(Mood.Idle) : Gamepad(i == 3 ? 1 : 0);
+                if (i == 3) { talk.Mood = Mood.Fast; talk.Grimace = 1; }
+                for (int f = 0; f < 8; f++) talk.Voice(0.3f * (i == 0 ? 0.12f : i == 1 ? 1f : 0.7f), 0.04f);
+                Mood keep = talk.Mood;
+                for (int f = 0; f < 6; f++) talk.Step(1 / 60f);
+                talk.Mood = keep;
+                Save(dir, "talk" + i, talk, i % 2 == 1, i % 2 == 1 ? Coats.Dogs[0] : Coats.Cats[0], i > 1 ? 2 : 0, i == 0 ? Headphones.None : Headphones.Gamer, false, 1);
+            }
             var charged = Gamepad(0);
             charged.Battery = new BatteryLevels { Mouse = 82, Keyboard = 38, Pad = 15 };
             Save(dir, "battery", charged, false, Coats.Cats[0], 0, Headphones.None, false, 1);

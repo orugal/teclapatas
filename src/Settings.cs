@@ -14,6 +14,8 @@ namespace Teclapatas
         public Headphones Headphones;
         public int SizePercent = 100;
         public bool TopMost = true, ShowBattery = true;
+        public string Microphone = "";
+        public bool Talk;                           // apagado hasta que la persona lo active
         public bool ClickThrough;
         public int X = int.MinValue, Y = int.MinValue;
         public long KeysTotal, KeysToday, NextMilestone = 10000;
@@ -60,6 +62,8 @@ namespace Teclapatas
             s.TopMost = Get(map, "topMost", 1) == 1;
             s.ClickThrough = Get(map, "clickThrough", 0) == 1;
             s.ShowBattery = Get(map, "battery", 1) == 1;
+            if (!map.TryGetValue("mic", out s.Microphone)) s.Microphone = "";
+            s.Talk = Get(map, "talk", 0) == 1;
             s.X = Get(map, "x", int.MinValue);
             s.Y = Get(map, "y", int.MinValue);
             s.KeysTotal = GetLong(map, "keysTotal", 0);
@@ -79,7 +83,7 @@ namespace Teclapatas
                 {
                     "dog=" + (Dog ? 1 : 0), "leftHanded=" + (LeftHanded ? 1 : 0), "catCoat=" + CatCoat, "dogCoat=" + DogCoat,
                     "keyboard=" + Keyboard, "pad=" + Pad, "headphones=" + (int)Headphones, "size=" + SizePercent, "topMost=" + (TopMost ? 1 : 0),
-                    "battery=" + (ShowBattery ? 1 : 0), "clickThrough=" + (ClickThrough ? 1 : 0), "x=" + X, "y=" + Y,
+                    "battery=" + (ShowBattery ? 1 : 0), "talk=" + (Talk ? 1 : 0), "mic=" + Microphone, "clickThrough=" + (ClickThrough ? 1 : 0), "x=" + X, "y=" + Y,
                     "keysTotal=" + KeysTotal, "keysToday=" + KeysToday,
                     "nextMilestone=" + NextMilestone, "day=" + Day
                 });

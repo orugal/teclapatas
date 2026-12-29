@@ -287,7 +287,16 @@ namespace Teclapatas
             }
 
             float ny = dog ? 138 : 141;
-            if (mood == Mood.Fast && pet.Grimace == 1)      // dientes apretados
+            bool talking = pet.Talking && mood != Mood.Sleep;
+            if (talking)        // habla: la boca sigue el volumen de la voz
+            {
+                float open = pet.Mouth, half = 7 + 4.5f * open, top = ny + 10.5f, h = 3 + 17 * open;
+                var speak = new GraphicsPath();
+                speak.AddClosedCurve(new[] { P(160 - half, top + h * 0.22f), P(160, top), P(160 + half, top + h * 0.22f), P(160 + half * 0.72f, top + h * 0.8f), P(160, top + h), P(160 - half * 0.72f, top + h * 0.8f) }, 0.5f);
+                Shape(speak, Color.FromArgb(255, 122, 40, 52), 3, false);
+                if (open > 0.3f) Ellipse(160, top + h * 0.78f, half * 0.55f, h * 0.17f, Color.FromArgb(255, 255, 134, 144), 0);
+            }
+            else if (mood == Mood.Fast && pet.Grimace == 1)      // dientes apretados
             {
                 Quad(new[] { P(143, ny + 10), P(177, ny + 10), P(174, ny + 23), P(146, ny + 23) }, Color.White, 0.25f, 3, false);
                 Line(145, ny + 16.5f, 175, ny + 16.5f, coat.Line, 2);
@@ -300,7 +309,7 @@ namespace Teclapatas
                 Shape(mouth, Color.FromArgb(255, 122, 40, 52), 3, false);
                 Ellipse(160, ny + 22, 5.5f, 4, Color.FromArgb(255, 255, 134, 144), 0);
             }
-            if (mood != Mood.Fast || pet.Grimace != 1)
+            if (talking || mood != Mood.Fast || pet.Grimace != 1)
             {
                 Arc(147, ny + 2, 13, 13, 10, 150, coat.Line, 3.2f);
                 Arc(160, ny + 2, 13, 13, 20, 150, coat.Line, 3.2f);
@@ -308,7 +317,7 @@ namespace Teclapatas
 
             if (dog)
             {
-                if (mood == Mood.Typing)            // lengua afuera, concentrado
+                if (mood == Mood.Typing && !talking)    // lengua afuera, concentrado
                     Ellipse(168, ny + 19, 5, 7, Color.FromArgb(255, 255, 134, 144), 2);
                 Ellipse(160, ny, 11, 8, eye, 0);
                 Ellipse(157, ny - 3, 3.5f, 2, Color.FromArgb(150, 255, 255, 255), 0);

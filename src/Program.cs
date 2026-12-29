@@ -7,7 +7,7 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("Teclapatas")]
 [assembly: AssemblyDescription("Mascota de escritorio que teclea contigo")]
 [assembly: AssemblyCompany("Farez Prieto")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 
 namespace Teclapatas
 {

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -15,7 +16,8 @@ namespace Teclapatas
         private readonly PetAnimator pet = new PetAnimator(Environment.TickCount);
         private readonly Timer timer = new Timer(), padTimer = new Timer();
         private readonly GamepadReader gamepad = new GamepadReader();
-        private readonly Timer batteryTimer = new Timer();
+        private readonly Timer batteryTimer = new Timer(), voiceTimer = new Timer();
+        private readonly VoiceMeter voice = new VoiceMeter();
         private BatteryLevels battery = BatteryLevels.None;
         private bool warnedMouse, warnedKeyboard, warnedPad;
         private readonly Stopwatch clock = Stopwatch.StartNew();
@@ -57,6 +59,8 @@ namespace Teclapatas
             timer.Tick += delegate { Frame(); };
             padTimer.Tick += delegate { ReadGamepad(); };
             batteryTimer.Tick += delegate { ReadBattery(); };
+            voiceTimer.Interval = 40;
+            voiceTimer.Tick += delegate { pet.Voice(voice.Read(), 0.04f); WakeUp(); };
         }
 
         private float PetScale { get { return dpi * settings.SizePercent / 100f * 0.75f; } }
@@ -102,6 +106,8 @@ namespace Teclapatas
             padTimer.Start();
             batteryTimer.Interval = 4000;
             batteryTimer.Start();
+            voice.DeviceId = settings.Microphone;
+            voiceTimer.Enabled = settings.Talk;
         }
 
         protected override void WndProc(ref Message m)
@@ -380,6 +386,7 @@ namespace Teclapatas
             menu.Items.Add(new ToolStripSeparator());
 
             Add(menu.Items, Lang.T("Modo zurdo (espejo)", "Left-handed (mirror)"), settings.LeftHanded, delegate { ToggleHand(); });
+            menu.Items.Add(MicrophoneMenu());
             Add(menu.Items, Lang.T("Mostrar baterías", "Show batteries"), settings.ShowBattery, delegate
             {
                 settings.ShowBattery = !settings.ShowBattery;
@@ -404,6 +411,35 @@ namespace Teclapatas
             AddDonations();
             Add(menu.Items, Lang.T("Ver en GitHub", "View on GitHub") + "  (v" + Config.Version + ")", false, delegate { Open(Config.RepoUrl); });
             Add(menu.Items, Lang.T("Salir", "Exit"), false, delegate { Close(); });
+        }
+
+        /// <summary>Con que microfono mueve la boca. No silencia el microfono de los demas programas.</summary>
+        private ToolStripMenuItem MicrophoneMenu()
+        {
+            var mics = new ToolStripMenuItem(Lang.T("Mover la boca con el micrófono", "Move mouth with microphone"));
+            Add(mics.DropDownItems, Lang.T("Apagado", "Off"), !settings.Talk, delegate { UseMicrophone(false, settings.Microphone); });
+            mics.DropDownItems.Add(new ToolStripSeparator());
+
+            List<KeyValuePair<string, string>> found = VoiceMeter.Microphones();
+            bool chosen = false;
+            foreach (KeyValuePair<string, string> m in found) chosen |= m.Key == settings.Microphone;
+            Add(mics.DropDownItems, Lang.T("Predeterminado de Windows", "Windows default"), settings.Talk && !chosen, delegate { UseMicrophone(true, ""); });
+            foreach (KeyValuePair<string, string> m in found)
+            {
+                string id = m.Key;
+                Add(mics.DropDownItems, m.Value.Replace("&", "&&"), settings.Talk && id == settings.Microphone, delegate { UseMicrophone(true, id); });
+            }
+            return mics;
+        }
+
+        private void UseMicrophone(bool on, string id)
+        {
+            settings.Talk = voiceTimer.Enabled = on;
+            settings.Microphone = voice.DeviceId = id;
+            settings.Save();
+            voice.Release();
+            pet.Silence();
+            if (on) pet.Say(Lang.T("Solo miro el volumen, no te escucho", "I only see the volume, I can't hear you"), 6);
         }
 
         private void AddDonations()
@@ -556,6 +592,8 @@ namespace Teclapatas
             timer.Stop();
             padTimer.Stop();
             batteryTimer.Stop();
+            voiceTimer.Stop();
+            voice.Release();
             input.Stop();
             tray.Visible = false;
             tray.Dispose();
