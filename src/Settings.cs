@@ -10,10 +10,10 @@ namespace Teclapatas
     internal sealed class Settings
     {
         public bool Dog, LeftHanded;
-        public int CatCoat, DogCoat, Keyboard;
+        public int CatCoat, DogCoat, Keyboard, Pad;
         public Headphones Headphones;
         public int SizePercent = 100;
-        public bool TopMost = true;
+        public bool TopMost = true, ShowBattery = true;
         public bool ClickThrough;
         public int X = int.MinValue, Y = int.MinValue;
         public long KeysTotal, KeysToday, NextMilestone = 10000;
@@ -55,9 +55,11 @@ namespace Teclapatas
             s.DogCoat = Clamp(Get(map, "dogCoat", 0), 0, Coats.Dogs.Length - 1);
             s.Keyboard = Clamp(Get(map, "keyboard", 0), 0, Keyboards.All.Length - 1);
             s.Headphones = (Headphones)Clamp(Get(map, "headphones", 0), 0, 2);
+            s.Pad = Clamp(Get(map, "pad", 0), 0, Pads.All.Length - 1);
             s.SizePercent = Clamp(Get(map, "size", 100), 40, 300);
             s.TopMost = Get(map, "topMost", 1) == 1;
             s.ClickThrough = Get(map, "clickThrough", 0) == 1;
+            s.ShowBattery = Get(map, "battery", 1) == 1;
             s.X = Get(map, "x", int.MinValue);
             s.Y = Get(map, "y", int.MinValue);
             s.KeysTotal = GetLong(map, "keysTotal", 0);
@@ -76,8 +78,8 @@ namespace Teclapatas
                 File.WriteAllLines(FilePath, new[]
                 {
                     "dog=" + (Dog ? 1 : 0), "leftHanded=" + (LeftHanded ? 1 : 0), "catCoat=" + CatCoat, "dogCoat=" + DogCoat,
-                    "keyboard=" + Keyboard, "headphones=" + (int)Headphones, "size=" + SizePercent, "topMost=" + (TopMost ? 1 : 0),
-                    "clickThrough=" + (ClickThrough ? 1 : 0), "x=" + X, "y=" + Y,
+                    "keyboard=" + Keyboard, "pad=" + Pad, "headphones=" + (int)Headphones, "size=" + SizePercent, "topMost=" + (TopMost ? 1 : 0),
+                    "battery=" + (ShowBattery ? 1 : 0), "clickThrough=" + (ClickThrough ? 1 : 0), "x=" + X, "y=" + Y,
                     "keysTotal=" + KeysTotal, "keysToday=" + KeysToday,
                     "nextMilestone=" + NextMilestone, "day=" + Day
                 });

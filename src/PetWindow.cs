@@ -13,7 +13,11 @@ namespace Teclapatas
         private readonly InputListener input = new InputListener();
         private readonly PetRenderer renderer = new PetRenderer();
         private readonly PetAnimator pet = new PetAnimator(Environment.TickCount);
-        private readonly Timer timer = new Timer();
+        private readonly Timer timer = new Timer(), padTimer = new Timer();
+        private readonly GamepadReader gamepad = new GamepadReader();
+        private readonly Timer batteryTimer = new Timer();
+        private BatteryLevels battery = BatteryLevels.None;
+        private bool warnedMouse, warnedKeyboard, warnedPad;
         private readonly Stopwatch clock = Stopwatch.StartNew();
         private readonly NotifyIcon tray = new NotifyIcon();
         private readonly ContextMenuStrip menu = new ContextMenuStrip();
@@ -26,6 +30,8 @@ namespace Teclapatas
         private bool dragging, moved;
         private string bubbleLink;
         private IntPtr iconHandle;
+        private readonly Random random = new Random();
+        private readonly Bitmap diceIcon = DrawDice();
 
         public PetWindow()
         {
@@ -49,6 +55,8 @@ namespace Teclapatas
             input.MouseMoved += delegate(float dx, float dy) { pet.MoveMouse(dx, dy); WakeUp(); };
             input.MouseButton += delegate(int button, bool down) { pet.ClickMouse(settings.LeftHanded && button < 2 ? 1 - button : button, down); WakeUp(); };
             timer.Tick += delegate { Frame(); };
+            padTimer.Tick += delegate { ReadGamepad(); };
+            batteryTimer.Tick += delegate { ReadBattery(); };
         }
 
         private float PetScale { get { return dpi * settings.SizePercent / 100f * 0.75f; } }
@@ -90,6 +98,10 @@ namespace Teclapatas
 
             timer.Interval = ActiveInterval;
             timer.Start();
+            padTimer.Interval = 1000;
+            padTimer.Start();
+            batteryTimer.Interval = 4000;
+            batteryTimer.Start();
         }
 
         protected override void WndProc(ref Message m)
@@ -117,6 +129,71 @@ namespace Teclapatas
             WakeUp();
         }
 
+        private void ReadGamepad()
+        {
+            PadState state;
+            bool connected = gamepad.Connected ? gamepad.Read(out state) : gamepad.Find() & gamepad.Read(out state);
+            if (connected)
+            {
+                if (settings.LeftHanded) { PadHand h = state.Left; state.Left = state.Right; state.Right = h; }
+                pet.Pad(state);
+                WakeUp();
+            }
+            else pet.PadGone();
+
+            // Conectado se lee seguido, para no perder toques cortos; si no hay mando, se busca cada 3 segundos.
+            int interval = connected ? 20 : 3000;
+            if (padTimer.Interval != interval)
+            {
+                padTimer.Interval = interval;
+                batteryTimer.Interval = 2500;       // se conecto o desconecto un mando: actualiza pronto
+            }
+        }
+
+        /// <summary>Cada 3 minutos, en segundo plano para no trabar la animacion.</summary>
+        private void ReadBattery()
+        {
+            batteryTimer.Interval = 180000;
+            if (!settings.ShowBattery) return;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                BatteryLevels levels = BatteryLevels.None;
+                try { levels = BatteryReader.Read(); }
+                catch (DllNotFoundException) { }
+                catch (EntryPointNotFoundException) { }
+                try { BeginInvoke((MethodInvoker)delegate { ShowBattery(levels); }); }
+                catch (InvalidOperationException) { }       // se estaba cerrando
+            });
+        }
+
+        private void ShowBattery(BatteryLevels levels)
+        {
+            battery = levels;
+            pet.Battery = settings.ShowBattery ? levels : BatteryLevels.None;
+            if (!settings.ShowBattery) return;
+            Warn(levels.Mouse, ref warnedMouse, Lang.T("Al mouse le queda poca batería", "Your mouse battery is low"));
+            Warn(levels.Keyboard, ref warnedKeyboard, Lang.T("Al teclado le queda poca batería", "Your keyboard battery is low"));
+            Warn(levels.Pad, ref warnedPad, Lang.T("Al mando le queda poca batería", "Your controller battery is low"));
+        }
+
+        /// <summary>Avisa una sola vez, hasta que se vuelva a cargar.</summary>
+        private void Warn(int level, ref bool warned, string text)
+        {
+            if (level > 35) warned = false;
+            if (level < 0 || level > 25 || warned) return;
+            warned = true;
+            pet.Say(text, 8);
+        }
+
+        private string BatteryText()
+        {
+            string text = "";
+            if (battery.Mouse >= 0) text += "  ·  Mouse " + battery.Mouse + " %";
+            if (battery.Keyboard >= 0) text += Lang.T("  ·  Teclado ", "  ·  Keyboard ") + battery.Keyboard + " %";
+            if (battery.Pad >= 0) text += Lang.T("  ·  Mando ", "  ·  Controller ") + battery.Pad + " %";
+            return text.Length == 0 ? "" : Lang.T("Batería", "Battery") + text;
+        }
+
         private void WakeUp()
         {
             if (pet.Busy && timer.Interval != ActiveInterval) { timer.Interval = ActiveInterval; Frame(); }
@@ -142,6 +219,7 @@ namespace Teclapatas
             float cx = Left + PetRenderer.CenterX(settings.LeftHanded) * PetScale, cy = Top + Height * 0.45f;
             pet.Look(Soft((c.X - cx) / 260f), Soft((c.Y - cy) / 260f));
 
+            pet.TiltSide = settings.LeftHanded ? 1 : -1;
             pet.Step(dt);
             if (pet.Bubble == null) bubbleLink = null;
             Render();
@@ -168,7 +246,7 @@ namespace Teclapatas
             using (Graphics g = Graphics.FromImage(canvas))
             {
                 g.Clear(Color.Transparent);
-                renderer.Draw(g, PetScale, pet, settings.Dog, CurrentCoat, Keyboards.All[settings.Keyboard], settings.Headphones, settings.LeftHanded);
+                renderer.Draw(g, PetScale, pet, settings.Dog, CurrentCoat, Keyboards.All[settings.Keyboard], settings.Headphones, Pads.All[settings.Pad], settings.LeftHanded);
             }
 
             IntPtr screen = Native.GetDC(IntPtr.Zero), memory = Native.CreateCompatibleDC(screen);
@@ -248,6 +326,12 @@ namespace Teclapatas
             ToolStripItem count = menu.Items.Add(
                 Lang.T("Hoy: ", "Today: ") + settings.KeysToday.ToString("N0") + "  ·  Total: " + settings.KeysTotal.ToString("N0"));
             count.Enabled = false;
+            string batteries = settings.ShowBattery ? BatteryText() : "";
+            if (batteries.Length > 0) menu.Items.Add(batteries).Enabled = false;
+            menu.Items.Add(new ToolStripSeparator());
+
+            Add(menu.Items, Lang.T("Look al azar", "Random look"), false, delegate { RandomLook(); });
+            menu.Items[menu.Items.Count - 1].Image = diceIcon;
             menu.Items.Add(new ToolStripSeparator());
 
             Add(menu.Items, Lang.T("Gato", "Cat"), !settings.Dog, delegate { settings.Dog = false; LookChanged(); });
@@ -270,6 +354,14 @@ namespace Teclapatas
             }
             menu.Items.Add(boards);
 
+            var pads = new ToolStripMenuItem(Lang.T("Mando", "Controller"));
+            for (int i = 0; i < Pads.All.Length; i++)
+            {
+                int index = i;
+                Add(pads.DropDownItems, Pads.All[i].Name, settings.Pad == i, delegate { settings.Pad = index; LookChanged(); pet.ShowPad(); });
+            }
+            menu.Items.Add(pads);
+
             var headphones = new ToolStripMenuItem(Lang.T("Audífonos", "Headphones"));
             string[] names = { Lang.T("Ninguno", "None"), Lang.T("De diadema", "Classic"), "Gamer" };
             for (int i = 0; i < names.Length; i++)
@@ -288,6 +380,13 @@ namespace Teclapatas
             menu.Items.Add(new ToolStripSeparator());
 
             Add(menu.Items, Lang.T("Modo zurdo (espejo)", "Left-handed (mirror)"), settings.LeftHanded, delegate { ToggleHand(); });
+            Add(menu.Items, Lang.T("Mostrar baterías", "Show batteries"), settings.ShowBattery, delegate
+            {
+                settings.ShowBattery = !settings.ShowBattery;
+                settings.Save();
+                if (settings.ShowBattery) ReadBattery();
+                else ShowBattery(BatteryLevels.None);
+            });
             Add(menu.Items, Lang.T("Siempre visible", "Always on top"), settings.TopMost,
                 delegate { settings.TopMost = TopMost = !settings.TopMost; settings.Save(); });
             Add(menu.Items, Lang.T("Dejar pasar los clics", "Click-through"), settings.ClickThrough, delegate
@@ -378,6 +477,48 @@ namespace Teclapatas
             pet.Pet();
         }
 
+        private void RandomLook()
+        {
+            string before = LookKey();
+            do                                      // que siempre se note el cambio
+            {
+                settings.Dog = random.Next(2) == 0;
+                settings.Coat = random.Next((settings.Dog ? Coats.Dogs : Coats.Cats).Length);
+                settings.Keyboard = random.Next(Keyboards.All.Length);
+                settings.Headphones = (Headphones)random.Next(3);
+                settings.Pad = random.Next(Pads.All.Length);
+            } while (LookKey() == before);
+            LookChanged();
+            pet.Say(Lang.T("¡Nuevo look!", "New look!"), 2.5f);
+        }
+
+        private string LookKey() { return settings.Dog + "/" + settings.Coat + "/" + settings.Keyboard + "/" + settings.Headphones; }
+
+        private static Bitmap DrawDice()
+        {
+            var b = new Bitmap(32, 32, PixelFormat.Format32bppPArgb);
+            using (Graphics g = Graphics.FromImage(b))
+            using (var body = new System.Drawing.Drawing2D.GraphicsPath())
+            using (var pen = new Pen(Color.FromArgb(255, 90, 42, 60), 2.4f))
+            using (var red = new SolidBrush(Color.FromArgb(255, 232, 72, 92)))
+            {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.TranslateTransform(16, 16);
+                g.RotateTransform(-12);
+                body.AddArc(-12, -12, 8, 8, 180, 90);
+                body.AddArc(4, -12, 8, 8, 270, 90);
+                body.AddArc(4, 4, 8, 8, 0, 90);
+                body.AddArc(-12, 4, 8, 8, 90, 90);
+                body.CloseFigure();
+                g.FillPath(red, body);
+                g.DrawPath(pen, body);
+                foreach (int x in new[] { -6, 0, 6 }) g.FillEllipse(Brushes.White, x - 2.6f, x - 2.6f, 5.2f, 5.2f);
+                g.FillEllipse(Brushes.White, 3.4f, -8.6f, 5.2f, 5.2f);
+                g.FillEllipse(Brushes.White, -8.6f, 3.4f, 5.2f, 5.2f);
+            }
+            return b;
+        }
+
         private void LookChanged() { UpdateTrayIcon(); settings.Save(); pet.Pet(); }
 
         private void ApplyClickThrough()
@@ -395,7 +536,7 @@ namespace Teclapatas
                 {
                     const float zoom = 64f / 200;
                     g.TranslateTransform((100 - PetRenderer.CenterX(false)) * zoom, -42 * zoom);
-                    renderer.Draw(g, zoom, new PetAnimator(1), settings.Dog, CurrentCoat, Keyboards.All[settings.Keyboard], settings.Headphones, false);
+                    renderer.Draw(g, zoom, new PetAnimator(1), settings.Dog, CurrentCoat, Keyboards.All[settings.Keyboard], settings.Headphones, Pads.All[settings.Pad], false);
                 }
                 IntPtr previous = iconHandle;
                 iconHandle = full.GetHicon();
@@ -413,6 +554,8 @@ namespace Teclapatas
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             timer.Stop();
+            padTimer.Stop();
+            batteryTimer.Stop();
             input.Stop();
             tray.Visible = false;
             tray.Dispose();

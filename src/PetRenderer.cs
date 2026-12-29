@@ -37,10 +37,12 @@ namespace Teclapatas
         private Matrix transform = new Matrix();
         private Coat coat;
         private KeyboardStyle board;
+        private PadStyle padStyle;
         private PetAnimator pet;
 
-        public void Draw(Graphics g, float scale, PetAnimator animator, bool dog, Coat colors, KeyboardStyle keyboard, Headphones headphones, bool leftHanded)
+        public void Draw(Graphics g, float scale, PetAnimator animator, bool dog, Coat colors, KeyboardStyle keyboard, Headphones headphones, PadStyle pad, bool leftHanded)
         {
+            padStyle = pad;
             flip = !leftHanded;
             pet = animator;
             coat = colors;
@@ -60,6 +62,7 @@ namespace Teclapatas
             SetTransform(0, 0, 0, 0, 0);
             Keyboard();
             Mouse();
+            if (pet.Hold > 0.02f) Gamepad();
             Arm(pet.Left, true);
             Arm(pet.Right, false);
 
@@ -255,6 +258,11 @@ namespace Teclapatas
                 float x = 160 + side * gap;
                 Color stroke = dog && side == 1 && coat.Fur.GetBrightness() > 0.9f || coat.Fur.GetBrightness() < 0.35f ? Color.White : eye;
                 if (mood == Mood.Happy) Arc(x - 11, eyeY - 6, 22, 18, 200, 140, stroke, 4.5f);
+                else if (mood == Mood.Fast && pet.Grimace == 2)     // ojos apretados: > <
+                {
+                    Line(x - side * -9, eyeY - 9, x - side * 9, eyeY, stroke, 4.5f);
+                    Line(x - side * -9, eyeY + 9, x - side * 9, eyeY, stroke, 4.5f);
+                }
                 else if (mood == Mood.Sleep) Arc(x - 11, eyeY - 10, 22, 16, 20, 140, stroke, 4.5f);
                 else
                 {
@@ -279,15 +287,24 @@ namespace Teclapatas
             }
 
             float ny = dog ? 138 : 141;
-            if (mood == Mood.Fast || mood == Mood.Happy)
+            if (mood == Mood.Fast && pet.Grimace == 1)      // dientes apretados
+            {
+                Quad(new[] { P(143, ny + 10), P(177, ny + 10), P(174, ny + 23), P(146, ny + 23) }, Color.White, 0.25f, 3, false);
+                Line(145, ny + 16.5f, 175, ny + 16.5f, coat.Line, 2);
+                for (int i = -2; i <= 2; i++) Line(160 + i * 6, ny + 11, 160 + i * 5.6f, ny + 22, coat.Line, 2);
+            }
+            else if (mood == Mood.Fast || mood == Mood.Happy)
             {
                 var mouth = new GraphicsPath();
                 mouth.AddClosedCurve(new[] { P(149, ny + 12), P(160, ny + 14), P(171, ny + 12), P(167, ny + 24), P(160, ny + 27), P(153, ny + 24) }, 0.5f);
                 Shape(mouth, Color.FromArgb(255, 122, 40, 52), 3, false);
                 Ellipse(160, ny + 22, 5.5f, 4, Color.FromArgb(255, 255, 134, 144), 0);
             }
-            Arc(147, ny + 2, 13, 13, 10, 150, coat.Line, 3.2f);
-            Arc(160, ny + 2, 13, 13, 20, 150, coat.Line, 3.2f);
+            if (mood != Mood.Fast || pet.Grimace != 1)
+            {
+                Arc(147, ny + 2, 13, 13, 10, 150, coat.Line, 3.2f);
+                Arc(160, ny + 2, 13, 13, 20, 150, coat.Line, 3.2f);
+            }
 
             if (dog)
             {
@@ -325,12 +342,121 @@ namespace Teclapatas
                 elbow += (shoulder + 38 - elbow) * grip;
                 wrist += (x - 8 - wrist) * grip;
             }
+            float hold = Ease(pet.Hold), width = 22;
+            PointF palm = PadPoint(side * 55, 1);
+            if (hold > 0)       // las dos patas rodean el mando por los costados
+            {
+                x += (palm.X - x) * hold;
+                y += (palm.Y - y) * hold - (float)Math.Sin(Math.PI * hold) * 10;
+                elbow += (shoulder + side * 27 - elbow) * hold;
+                wrist += (x + side * 14 - wrist) * hold;
+                width += 5 * hold;
+                lift *= 1 - hold;
+            }
             var arm = new GraphicsPath();
-            arm.AddBezier(shoulder, 196, elbow, 206 - 4 * grip, wrist, y - 14 - 6 * grip, x, y - 3);
-            Tube(arm, coat.Fur, 22);
+            shoulder += side * 8 * hold;
+            arm.AddBezier(shoulder, 196 + 1 * hold, elbow, 206 - 4 * grip - 5 * hold, wrist, y - 14 - 6 * grip, x + side * 3 * hold, y - 3 + 14 * hold);
+            Tube(arm, coat.Fur, width);
+            if (hold > 0.5f)
+            {
+                Grasp(left ? -1 : 1, left ? pet.PadLeft : pet.PadRight, left ? pet.TapLeft : pet.TapRight, x - palm.X, y - palm.Y);
+                return;
+            }
             Ellipse(x, y, 17 + lift, 13.5f + lift, coat.Light, 4);
             Line(x - 5, y + 4, x - 5, y + 10, coat.Line, 2.6f);
             Line(x + 5, y + 4, x + 5, y + 10, coat.Line, 2.6f);
+        }
+
+        /// <summary>Pata que agarra el mando: el indice en el gatillo y los otros dedos alrededor de la empunadura.</summary>
+        private void Grasp(int side, PadHand hand, float tap, float dx, float dy)
+        {
+            float squeeze = Math.Max(hand.Trigger * 3.5f, tap * 2);
+            float[][] lobes =       // x hacia afuera, y, radios
+            {
+                new[] { 55f, 2, 13, 21 }, new[] { 47f, 14.5f, 10, 8 }, new[] { 45f - tap, 2, 11.5f, 8.5f },
+                new[] { 43f, -20 + squeeze, 14, 8 }
+            };
+            for (int pass = 0; pass < 2; pass++)        // primero los contornos y luego los rellenos: quedan unidos
+                foreach (float[] l in lobes)
+                {
+                    PointF p = Move(PadPoint(side * l[0], l[1]), dx, dy);
+                    float grow = pass == 0 ? 2 : 0;
+                    var e = new GraphicsPath();
+                    e.AddEllipse(p.X - l[2] - grow, p.Y - l[3] - grow, (l[2] + grow) * 2, (l[3] + grow) * 2);
+                    Shape(e, pass == 0 ? coat.Line : coat.Light, 0, false);
+                }
+            Crease(side, 40, 9, 53, 10, dx, dy);        // pliegues entre los dedos
+            Crease(side, 46, 21, 57, 20.5f, dx, dy);
+
+            var back = new GraphicsPath();              // el pelaje del brazo cubre el borde de afuera
+            back.AddBezier(Move(PadPoint(side * 62, -17), dx, dy), Move(PadPoint(side * 71, -8), dx, dy),
+                           Move(PadPoint(side * 71, 11), dx, dy), Move(PadPoint(side * 63, 20), dx, dy));
+            Stroke(back, coat.Fur, 6.5f);
+        }
+
+        private void Crease(int side, float x0, float y0, float x1, float y1, float dx, float dy)
+        {
+            PointF a = Move(PadPoint(side * x0, y0), dx, dy), b = Move(PadPoint(side * x1, y1), dx, dy);
+            Line(a.X, a.Y, b.X, b.Y, coat.Line, 3);
+        }
+
+        private static PointF Move(PointF p, float dx, float dy) { return P(p.X + dx, p.Y + dy); }
+
+        // El mando se corre un poco hacia donde se mueven las palancas.
+        private float PadX { get { return 160 + ScreenSide * Both(pet.PadLeft.X + pet.PadRight.X) * 4; } }
+        private float PadY { get { return 218 + Both(pet.PadLeft.Y + pet.PadRight.Y) * 3; } }
+        private static float Both(float v) { return Math.Max(-1, Math.Min(1, v)); }
+
+        private float PadAngle { get { return ScreenSide * (pet.PadLeft.X + pet.PadRight.X) * 5; } }
+
+        private PointF PadPoint(float x, float y)
+        {
+            double a = PadAngle * Math.PI / 180;
+            return P(PadX + x * (float)Math.Cos(a) - y * (float)Math.Sin(a), PadY + x * (float)Math.Sin(a) + y * (float)Math.Cos(a));
+        }
+
+        /// <summary>
+        /// Mando visto por detras, como se ve de frente a alguien que juega: los botones los ve la mascota
+        /// y a nosotros nos quedan los gatillos y la luz.
+        /// </summary>
+        private void Gamepad()
+        {
+            float size = Ease(pet.Hold);
+            transform.Dispose();
+            transform = new Matrix();
+            transform.Translate(PadX, PadY);
+            transform.Rotate(PadAngle);
+            transform.Scale(size, size);
+
+            Color shell = padStyle.Auto ? board.Shell : padStyle.Shell, accent = padStyle.Auto ? board.Accent : padStyle.Accent;
+            bool darkShell = shell.GetBrightness() < 0.4f;
+            Color ink = darkShell ? Color.FromArgb(255, 190, 195, 210) : Color.FromArgb(255, 74, 76, 96);
+            Color navy = darkShell ? Color.FromArgb(255, 92, 96, 118) : Color.FromArgb(255, 68, 72, 100);
+            for (int side = -1; side <= 1; side += 2)       // gatillos: se hunden y toman color al apretarlos
+            {
+                float press = (side < 0 ? pet.PadLeft : pet.PadRight).Trigger, y = press * 4;
+                Quad(new[] { P(side * 15, -8), P(side * 18, -16 + y), P(side * 44, -15 + y), P(side * 47, -5) }, Mix(navy, accent, press), 0.3f, 3.5f, false);
+            }
+            PointF[] outline = { P(0, -10), P(24, -12), P(40, -9), P(46, 3), P(48, 15), P(43, 24), P(34, 22), P(25, 14), P(14, 12), P(0, 12),
+                                 P(-14, 12), P(-25, 14), P(-34, 22), P(-43, 24), P(-48, 15), P(-46, 3), P(-40, -9), P(-24, -12) };
+            Quad(outline, shell, 0.45f, 0, false);
+            Quad(new[] { P(-42, -1), P(0, -2), P(42, -1), P(44, 10), P(30, 17), P(24, 13), P(0, 11), P(-24, 13), P(-30, 17), P(-44, 10) }, Mix(shell, ink, 0.24f), 0.3f, 0, false);
+            for (int side = -1; side <= 1; side += 2)       // empunaduras de color
+                Quad(new[] { P(side * 24, 13), P(side * 32, 4), P(side * 45, 3), P(side * 47, 15), P(side * 43, 23), P(side * 34, 21) }, accent, 0.4f, 0, false);
+            var border = new GraphicsPath();
+            border.AddClosedCurve(outline, 0.45f);
+            Stroke(border, coat.Line, 4);
+
+            Battery(0, -4, pet.Battery.Pad);
+
+            // Luz: se enciende con cualquier boton, del color del boton de accion.
+            Color[] faces = { Color.FromArgb(255, 70, 206, 96), Color.FromArgb(255, 245, 72, 84), Color.FromArgb(255, 74, 150, 255), Color.FromArgb(255, 255, 206, 48) };
+            float glow = Math.Min(1, pet.PadGlow * 1.6f);
+            Color rest = padStyle.Auto && board.Rgb ? Hue(pet.Time * 70) : coat.Line;
+            Color light = Mix(rest, pet.PadFace > 0 ? faces[pet.PadFace - 1] : accent, glow);
+            if (glow > 0.05f) Ellipse(0, 4.5f, 13 * glow, 6 * glow, Color.FromArgb((int)(110 * glow), light), 0);
+            Line(-4 - glow * 2, 4.5f, 4 + glow * 2, 4.5f, light, 4 + glow * 1.5f);
+            SetTransform(0, 0, 0, 0, 0);
         }
 
         /// <summary>Se inclina un poco hacia el raton para alcanzarlo.</summary>
@@ -338,12 +464,32 @@ namespace Teclapatas
 
         private PointF MouseCenter { get { return P(313 + ScreenSide * pet.MouseX * 13, 243 + pet.MouseY * 7); } }
 
+        /// <summary>Pilita con su nivel: verde, amarilla o roja. No dibuja nada si no se conoce.</summary>
+        private void Battery(float x, float y, int level)
+        {
+            if (level < 0) return;
+            Color dark = Color.FromArgb(255, 36, 38, 52);
+            Color c = level <= 20 ? Color.FromArgb(255, 245, 72, 72) : level <= 45 ? Color.FromArgb(255, 255, 190, 50) : Color.FromArgb(255, 70, 210, 104);
+            if (level <= 20 && pet.Time % 1.2f > 0.8f) c = Color.FromArgb(255, 255, 176, 176);      // parpadea
+            float tip = ScreenSide, a = x - tip * 9, b = a + tip * 18 * Math.Max(0.14f, Math.Min(1, level / 100f));
+            Color light = Color.FromArgb(255, 250, 250, 255);
+            Line(x + tip * 12, y - 1.5f, x + tip * 12, y + 1.5f, light, 6);
+            Quad(Box(x - 13, y - 7.2f, x + 13, y + 7.2f), light, 0.12f, 0, false);
+            Line(x + tip * 12, y - 1.5f, x + tip * 12, y + 1.5f, dark, 3);
+            Quad(Box(x - 11.4f, y - 5.7f, x + 11.4f, y + 5.7f), dark, 0.1f, 0, false);
+            Quad(Box(x - 9.4f, y - 3.7f, x + 9.4f, y + 3.7f), light, 0.05f, 0, false);
+            Quad(Box(a, y - 3.4f, b, y + 3.4f), c, 0.05f, 0, false);
+        }
+
+        private static PointF[] Box(float x0, float y0, float x1, float y1) { return new[] { P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1) }; }
+
         private void Mouse()
         {
             Quad(new[] { P(281, 217), P(343, 217), P(352, 270), P(287, 270) }, board.Pad, 0.12f, 4, true);
             if (board.Hearts) Heart(341, 262, 0.5f, Color.White);
             if (board.Rgb) Line(292, 265, 345, 265, Hue(pet.Time * 70), 3);
 
+            Battery(332, 261, pet.Battery.Mouse);
             PointF c = MouseCenter;
             Color shell = board.Shell, lit = board.Rgb ? Hue(pet.Time * 70) : board.Lit;
             Ellipse(c.X, c.Y, 15, 20, shell, 3.5f);
@@ -380,16 +526,17 @@ namespace Teclapatas
                     KeyCap(row * 10 + col, 0.025f + col * 0.095f, 0.025f + (col + 1) * 0.095f, row);
             float[] edges = { 0.025f, 0.12f, 0.215f, 0.785f, 0.88f, 0.975f };
             for (int i = 0; i < 5; i++) KeyCap(30 + i, edges[i], edges[i + 1], 3);
+            Battery(243, 266, pet.Battery.Keyboard);
         }
 
         private void KeyCap(int index, float u0, float u1, int row)
         {
             float glow = pet.KeyGlow[index];
             float v0 = 0.06f + row * 0.225f, v1 = v0 + 0.185f, gap = 0.008f, press = glow * 0.035f;
-            bool accent = (index * 7 + row) % 11 == 0, rainbow = board.Rgb || pet.Mood == Mood.Fast;
+            bool accent = (index * 7 + row) % 11 == 0, fast = pet.Mood == Mood.Fast && pet.Hold < 0.5f, rainbow = board.Rgb || fast;
             Color cap = accent ? board.Accent : board.Cap;
-            Color lit = rainbow ? Hue(index % 10 * 26 + row * 18 + pet.Time * (pet.Mood == Mood.Fast ? 260 : 70)) : board.Lit;
-            if (pet.Mood == Mood.Fast) glow = Math.Max(glow, board.Rgb ? 0.8f : 0.45f);
+            Color lit = rainbow ? Hue(index % 10 * 26 + row * 18 + pet.Time * (fast ? 260 : 70)) : board.Lit;
+            if (fast) glow = Math.Max(glow, board.Rgb ? 0.8f : 0.45f);
             else if (board.Rgb) glow = 0.42f + 0.58f * glow;
             Quad(new[] { Board(u0 + gap, v0 + press), Board(u1 - gap, v0 + press), Board(u1 - gap, v1 + press), Board(u0 + gap, v1 + press) }, Mix(cap, lit, glow), 0.12f, 0, false);
             if (board.Hearts && (accent || index == 32))

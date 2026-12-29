@@ -4,7 +4,7 @@ namespace Teclapatas
     internal static class Config
     {
         public const string AppName = "Teclapatas";
-        public const string Version = "1.0.0";
+        public const string Version = "1.1.0";
         public const string RepoUrl = "https://github.com/orugal/teclapatas";
 
         /// <summary>Llave Bre-B (Colombia). Solo aparece con el sistema en espanol; vacia, no se muestra.</summary>

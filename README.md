@@ -20,6 +20,9 @@ Gratis · Windows 10 y 11 · Sin instalación · Código abierto
 
 - **Teclea contigo.** Cada tecla que pulsas es un golpe de pata, en cualquier programa.
 - **Usa el mouse.** Si lo mueves, la pata derecha se va al mouse. Si juegas, queda una pata en cada uno. ¿Eres zurdo? Activa el **modo zurdo** en el menú.
+- **Juega con mando.** Si usas solo el mando, lo agarra con las dos patas: se mueve con tus palancas, aprieta los gatillos y prende una luz del color de cada botón. Funciona con mandos de Xbox y con la mayoría de los demás que reconoce Windows.
+- **Vive la partida.** Si la cosa se pone intensa, hace caras: grita, aprieta los dientes y cierra los ojos.
+- **Cuida tus baterías.** Muestra la carga del mouse, el teclado y el mando inalámbricos cuando Windows la informa, y avisa si queda poca.
 - **Tiene su genio.** Se concentra si vas rápido, te sigue con la mirada y se duerme si no haces nada.
 - **Lleva la cuenta** de cuántas teclas pulsaste hoy.
 
@@ -29,9 +32,20 @@ Gratis · Windows 10 y 11 · Sin instalación · Código abierto
 
 ![Teclados y audífonos](docs/accesorios.png)
 
-Haz **clic derecho** sobre la mascota para cambiar todo, y arrástrala para moverla de sitio:
+![Colores del mando](docs/mandos.png)
+
+¿No te decides? El dado 🎲 **Look al azar** escoge por ti.
+
+Haz **clic derecho** sobre la mascota para cambiar todo (también el color del mando), y arrástrala para moverla de sitio:
 
 ![Menú de opciones](docs/menu.png)
+
+<details>
+<summary>¿No ves la batería de tu mouse o teclado?</summary>
+
+Funciona con aparatos **Bluetooth** que informan su carga a Windows. Los que usan su propio receptor USB (2,4 GHz) casi nunca la comparten, así que la mascota no muestra nada. En los mandos de Xbox el nivel es aproximado: baja, media o llena.
+
+</details>
 
 ## 📥 Cómo descargarlo
 
@@ -66,6 +80,8 @@ Es normal desconfiar de un programa que reacciona a tu teclado. Teclapatas **no 
 | Pregunta | Respuesta | Dónde comprobarlo |
 | --- | --- | --- |
 | ¿Guarda lo que escribo? | **No.** Solo mira de qué lado está la tecla, para mover esa pata, e ignora la repetición si la dejas presionada. Después la olvida. | [`InputListener.cs`](src/InputListener.cs) |
+| ¿Y el mouse y el mando? | Solo mira cuánto se mueven y qué botones presionas, para imitarlos. Tampoco los guarda. | [`InputListener.cs`](src/InputListener.cs) y [`GamepadReader.cs`](src/GamepadReader.cs) |
+| ¿Qué más revisa? | La batería de tus aparatos, preguntándole a Windows. Puedes apagarlo en el menú. | [`BatteryReader.cs`](src/BatteryReader.cs) |
 | ¿Envía datos por internet? | **No.** No tiene código de red. Solo abre tu navegador si haces clic en GitHub o en donar. | [Carpeta `src`](src) |
 | ¿Me rastrea? | **No.** Sin cuentas, anuncios ni estadísticas de uso. | [Carpeta `src`](src) |
 | ¿Qué guarda en mi PC? | Tus preferencias y **cuántas** teclas pulsaste, nunca cuáles. | [`Settings.cs`](src/Settings.cs) |
@@ -118,7 +134,10 @@ Está hecho en C# y dibujado con vectores, sin dependencias externas. Para compi
 | `src/Config.cs` | Versión y enlaces |
 | `src/Coats.cs` | Pelajes: agrega una línea y aparece en el menú |
 | `src/Keyboards.cs` | Teclados, mouse y alfombrillas |
+| `src/Pads.cs` | Colores del mando |
 | `src/InputListener.cs` | Lectura del teclado y el mouse |
+| `src/GamepadReader.cs` | Lectura del mando |
+| `src/BatteryReader.cs` | Batería de los aparatos inalámbricos |
 | `src/PetAnimator.cs` | Movimiento y estados de ánimo |
 | `src/PetRenderer.cs` | Dibujo |
 | `src/PetWindow.cs` | Ventana y menú |
@@ -130,7 +149,7 @@ Está hecho en C# y dibujado con vectores, sin dependencias externas. Para compi
 
 ## 🌐 English
 
-Teclapatas is a free desktop cat (or dog) for Windows that types along with you and grabs the mouse when you do. [Download the `.exe`](https://github.com/orugal/teclapatas/releases/latest/download/Teclapatas.exe), open it and right-click the pet for options, including a left-handed mode. If Windows shows a blue notice, choose **More info → Run anyway**; it appears because the app is not digitally signed. It never stores or sends what you type and has no network code. If you enjoy it, you can [buy me a coffee](https://paypal.me/orugal).
+Teclapatas is a free desktop cat (or dog) for Windows that types along with you grabs the mouse when you do, and picks up a gamepad when you play with one. [Download the `.exe`](https://github.com/orugal/teclapatas/releases/latest/download/Teclapatas.exe), open it and right-click the pet for options, including a left-handed mode. If Windows shows a blue notice, choose **More info → Run anyway**; it appears because the app is not digitally signed. It never stores or sends what you type and has no network code. If you enjoy it, you can [buy me a coffee](https://paypal.me/orugal).
 
 ## 📄 Licencia
 

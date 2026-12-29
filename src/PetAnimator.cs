@@ -38,6 +38,7 @@ namespace Teclapatas
         public float Time, Rate, HeadY, HeadTilt, EarSwing, Blink, LookX, LookY, TailSpeed, TailPhase;
         public Mood Mood = Mood.Idle;
         public string Bubble;
+        public float TiltSide = -1;                 // -1 si el dibujo se voltea (diestra), 1 si no (zurda)
 
         /// <summary>0 = pata derecha en el teclado, 1 = sobre el raton.</summary>
         public float Grip;
@@ -45,16 +46,41 @@ namespace Teclapatas
         private bool onMouse, holdLeft, holdRight;
         private float sinceMouse = 10f, nudge;
 
+        /// <summary>0 = mando guardado, 1 = en las dos patas.</summary>
+        public float Hold;
+        public PadHand PadLeft, PadRight;           // ya suavizado, listo para dibujar
+        public float TapLeft, TapRight, PadGlow;
+        public int PadFace;
+        private const float PadRest = 45f;          // en una cinematica no lo suelta enseguida
+        private const float PadBusy = 0.35f;        // hay programas que convierten el mando en teclas: esas no cuentan
+        private bool onPad, padSeen;
+
+        /// <summary>Que tan intensa esta la partida: sube con cada boton, y mas si son varios a la vez.</summary>
+        public float Heat;
+        public int Grimace;                         // cara de tension: 0 grito, 1 dientes apretados, 2 ojos cerrados con fuerza
+        private bool intense;
+        private float nextGrimace;
+
+        /// <summary>Baterias para dibujar; -1 = no mostrar.</summary>
+        public BatteryLevels Battery = BatteryLevels.None;
+        private PadState pad;
+        private float sincePad = 10f, sincePadMove = 10f, sincePress = 10f;
+
         private readonly Random random;
         private float headV, tiltV, earV, sinceKey = 10f, nextBlink = 2f, happyLeft, bubbleLeft, spawnIn;
 
         public PetAnimator(int seed) { random = new Random(seed); }
 
         /// <summary>True si conviene dibujar a toda velocidad; si no, basta con pocos cuadros.</summary>
-        public bool Busy { get { return sinceKey < 1.5f || sinceMouse < 0.5f || Grip > 0.01f && Grip < 0.99f || happyLeft > 0 || Particles.Count > 0 && Mood != Mood.Sleep; } }
+        public bool Busy { get { return sinceKey < 1.5f || sincePad < 0.5f || Hold > 0.01f && Hold < 0.99f || sinceMouse < 0.5f || Grip > 0.01f && Grip < 0.99f || happyLeft > 0 || Particles.Count > 0 && Mood != Mood.Sleep; } }
 
         public void Key(bool left)
         {
+            if (onPad)
+            {
+                if (sincePadMove < PadBusy) return;
+                onPad = false;
+            }
             sinceKey = 0;
             // Una tecla del lado derecho sin raton de por medio significa que esa mano ya volvio.
             if (onMouse && !left && sinceMouse > MouseBusy && !holdLeft && !holdRight) onMouse = false;
@@ -78,6 +104,7 @@ namespace Teclapatas
         {
             // Un roce mientras se escribe no cuenta: hace falta un movimiento de verdad.
             nudge += Math.Abs(dx) + Math.Abs(dy);
+            if (onPad && (sincePadMove < PadBusy || nudge < 40)) return;
             if (!onMouse && nudge < (sinceKey < 0.5f ? 40 : 6)) return;
             GrabMouse();
             MouseX = Math.Max(-1, Math.Min(1, MouseX + dx * 0.006f));
@@ -86,6 +113,7 @@ namespace Teclapatas
 
         public void ClickMouse(int button, bool down)
         {
+            if (onPad && sincePadMove < PadBusy) return;
             GrabMouse();
             if (button == 0) holdLeft = down;
             else if (button == 1) holdRight = down;
@@ -98,7 +126,104 @@ namespace Teclapatas
         private void GrabMouse()
         {
             onMouse = true;
+            onPad = false;
             sinceMouse = 0;
+        }
+
+        /// <summary>Estado del mando en cada lectura.</summary>
+        public void Pad(PadState now)
+        {
+            PadState before = pad;
+            pad = now;
+            if (!padSeen) { padSeen = true; return; }       // la primera lectura solo sirve de referencia
+
+            bool left = Pressed(before.Left, now.Left), right = Pressed(before.Right, now.Right);
+            bool moved = Moved(before.Left, now.Left) || Moved(before.Right, now.Right);
+            if (left || right || moved) sincePadMove = 0;
+            if (left || right || moved || Tilted(now.Left) || Tilted(now.Right)) sincePad = 0;
+
+            // Lo agarra solo si se usa el mando sin teclado ni raton.
+            if (!onPad)
+            {
+                if (!left && !right && !moved || sinceKey < 0.6f || sinceMouse < 0.6f) return;
+                onPad = true;
+                onMouse = holdLeft = holdRight = false;
+            }
+            if (left) TapLeft = 1;
+            if (right) TapRight = 1;
+            if (!left && !right) return;
+
+            int fresh = Count(now.Left.Buttons & ~before.Left.Buttons) + Count(now.Right.Buttons & ~before.Right.Buttons);
+            int held = Count(now.Left.Buttons) + Count(now.Right.Buttons)
+                     + (now.Left.Trigger > 0.4f ? 1 : 0) + (now.Right.Trigger > 0.4f ? 1 : 0);
+            Heat = Math.Min(1.6f, Heat + 0.17f * Math.Max(1, fresh) + 0.1f * Math.Min(3, held - 1));
+            sincePress = 0;
+            Rate += 1f / RateWindow;
+            PadGlow = 1;
+            PadFace = now.Face;
+            headV += 32f;
+            tiltV += left ? -16f : 16f;
+            earV += left ? 60f : -60f;
+        }
+
+        /// <summary>Muestra el mando un momento, para ver el color recien elegido.</summary>
+        public void ShowPad() { showPad = 3.5f; }
+        private float showPad;
+
+        private static int Count(int bits)
+        {
+            int n = 0;
+            for (; bits != 0; bits &= bits - 1) n++;
+            return n;
+        }
+
+        public void PadGone() { onPad = padSeen = false; }
+
+        private static bool Pressed(PadHand a, PadHand b)
+        {
+            return (b.Buttons & ~a.Buttons) != 0 || a.Trigger < 0.4f && b.Trigger >= 0.4f;
+        }
+
+        private static bool Moved(PadHand a, PadHand b)
+        {
+            return Tilted(b) && Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) > 0.05f;
+        }
+
+        private static bool Tilted(PadHand h) { return Math.Abs(h.X) + Math.Abs(h.Y) > 0.25f || h.Trigger > 0.4f; }
+
+        private void StepPad(float dt)
+        {
+            sincePad += dt;
+            sincePadMove += dt;
+            sincePress += dt;
+            Heat *= (float)Math.Exp(-dt / 1.6f);
+            bool was = intense;
+            intense = onPad && Heat > (intense ? 0.45f : 0.8f);
+            nextGrimace -= dt;
+            if (intense && (!was || nextGrimace <= 0))
+            {
+                Grimace = was ? (Grimace + 1 + random.Next(2)) % 3 : random.Next(3);
+                nextGrimace = 1.1f + (float)random.NextDouble() * 0.9f;
+            }
+            if (!intense) Grimace = 0;
+            if (sincePad > PadRest) onPad = false;
+            showPad = Math.Max(0, showPad - dt);
+            if (sinceKey < 0.1f || sinceMouse < 0.1f && nudge > 40) showPad = 0;
+            float goal = onPad || showPad > 0 ? 1 : 0;
+            Hold += Math.Sign(goal - Hold) * Math.Min(dt * 5f, Math.Abs(goal - Hold));
+            Follow(ref PadLeft, onPad ? pad.Left : new PadHand(), dt);
+            Follow(ref PadRight, onPad ? pad.Right : new PadHand(), dt);
+            TapLeft = Math.Max(0, TapLeft - dt * 7);
+            TapRight = Math.Max(0, TapRight - dt * 7);
+            PadGlow = Math.Max(0, PadGlow - dt * 3.5f);
+        }
+
+        private static void Follow(ref PadHand h, PadHand to, float dt)
+        {
+            float k = Math.Min(1, dt * 22);
+            h.X += (to.X - h.X) * k;
+            h.Y += (to.Y - h.Y) * k;
+            h.Trigger += (to.Trigger - h.Trigger) * k;
         }
 
         /// <summary>
@@ -131,16 +256,18 @@ namespace Teclapatas
             sinceKey += dt;
             sinceMouse += dt;
             StepMouse(dt);
+            StepPad(dt);
             happyLeft = Math.Max(0, happyLeft - dt);
             Rate *= (float)Math.Exp(-dt / RateWindow);
             if (bubbleLeft > 0) { bubbleLeft -= dt; if (bubbleLeft <= 0) Bubble = null; }
 
             Mood = happyLeft > 0 ? Mood.Happy
-                 : Math.Min(sinceKey, sinceMouse) > SleepAfter ? Mood.Sleep
-                 : sinceKey > 0.9f ? Mood.Idle
-                 : Rate > FastRate ? Mood.Fast : Mood.Typing;
+                 : Math.Min(sincePad, Math.Min(sinceKey, sinceMouse)) > SleepAfter ? Mood.Sleep
+                 : intense ? Mood.Fast
+                 : (onPad ? sincePress : sinceKey) > 0.9f ? Mood.Idle
+                 : Rate > FastRate && !onPad ? Mood.Fast : Mood.Typing;
 
-            bool typing = sinceKey < 0.9f;
+            bool typing = sinceKey < 0.9f && !onPad;
             StepPaw(Left, typing, dt);
             StepPaw(Right, typing && !onMouse, dt);
 
@@ -149,7 +276,7 @@ namespace Teclapatas
 
             // Resortes: cada golpe sacude cabeza y orejas.
             Spring(ref HeadY, ref headV, Mood == Mood.Sleep ? 15f : 0f, 260f, 20f, dt);
-            Spring(ref HeadTilt, ref tiltV, Mood == Mood.Sleep ? 5f : 0f, 160f, 15f, dt);
+            Spring(ref HeadTilt, ref tiltV, Mood == Mood.Sleep ? 5f : (PadLeft.X + PadRight.X) * TiltSide * 3f, 160f, 15f, dt);
             Spring(ref EarSwing, ref earV, 0f, 130f, 9f, dt);
 
             float wag = Mood == Mood.Happy ? 13f : Mood == Mood.Fast ? 9f : Mood == Mood.Typing ? 5f : Mood == Mood.Sleep ? 0.8f : 2.2f;
@@ -163,6 +290,11 @@ namespace Teclapatas
 
             bool lookDown = typing && !onMouse;
             float lx = lookDown ? 0 : targetLookX, ly = lookDown ? 0.9f : targetLookY;
+            if (onPad && sincePad < 4f)             // mira hacia donde mueves las palancas
+            {
+                lx = Math.Max(-1, Math.Min(1, pad.Left.X + pad.Right.X)) * 0.8f;
+                ly = 0.25f + Math.Max(-1, Math.Min(1, pad.Left.Y + pad.Right.Y)) * 0.5f;
+            }
             LookX += (lx - LookX) * Math.Min(1, dt * 9);
             LookY += (ly - LookY) * Math.Min(1, dt * 9);
 

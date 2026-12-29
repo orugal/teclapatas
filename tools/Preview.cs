@@ -20,11 +20,11 @@ namespace Teclapatas
             else Icon(dir);
         }
 
-        private static void Paint(Graphics g, float x, float y, float scale, PetAnimator a, bool dog, Coat c, int keyboard = 0, Headphones h = Headphones.None, bool leftHanded = false)
+        private static void Paint(Graphics g, float x, float y, float scale, PetAnimator a, bool dog, Coat c, int keyboard = 0, Headphones h = Headphones.None, bool leftHanded = false, int pad = 0)
         {
             using (var b = new Bitmap((int)(PetRenderer.Width * scale), (int)(PetRenderer.Height * scale), PixelFormat.Format32bppPArgb))
             {
-                using (Graphics t = Graphics.FromImage(b)) Renderer.Draw(t, scale, a, dog, c, Keyboards.All[keyboard], h, leftHanded);
+                using (Graphics t = Graphics.FromImage(b)) Renderer.Draw(t, scale, a, dog, c, Keyboards.All[keyboard], h, Pads.All[pad], leftHanded);
                 g.DrawImage(b, x, y, b.Width, b.Height);
             }
         }
@@ -70,7 +70,7 @@ namespace Teclapatas
             var dog = new PetAnimator(11);
             var random = new Random(3);
             float next = 0.7f, nextDog = 0.8f;
-            for (int f = 0; f < 300; f++)               // 12 s a 25 cuadros por segundo
+            for (int f = 0; f < 420; f++)               // 16,8 s a 25 cuadros por segundo
             {
                 for (int s = 0; s < 2; s++)
                 {
@@ -87,6 +87,19 @@ namespace Teclapatas
                         bool down = f % 14 < 3;
                         if (s == 0 && f % 14 == 0 || s == 0 && f % 14 == 3) { cat.ClickMouse(0, down); dog.ClickMouse(0, down); }
                     }
+                    if (t > 10.6f)                      // mando
+                    {
+                        var pad = new PadState();
+                        if (t > 11.4f)
+                        {
+                            pad.Left.X = (float)Math.Sin(t * 3.2);
+                            pad.Left.Y = (float)Math.Cos(t * 2.3) * 0.7f;
+                            pad.Right.Buttons = t > 14.2f ? (f % 4 < 2 ? 7 : 0) : f % 9 < 4 ? 1 : 0;
+                            pad.Face = 1 + f / 9 % 4;
+                        }
+                        cat.Pad(pad);
+                        dog.Pad(pad);
+                    }
                     cat.Step(1 / 50f);
                     dog.Step(1 / 50f);
                 }
@@ -96,9 +109,9 @@ namespace Teclapatas
                     {
                         g.Clear(Color.FromArgb(188, 224, 216));
                         int look = f / 60;              // cambia de estilo cada 2,4 s
-                        int[] coats = { 0, 4, 2, 4, 1 }, boards = { 0, 3, 2, 3, 1 }, phones = { 0, 1, 2, 0, 1 };
-                        Paint(g, 8, 2, 1, cat, false, Coats.Cats[coats[look]], boards[look], (Headphones)phones[look]);
-                        Paint(g, 384, 2, 1, dog, true, Coats.Dogs[coats[look]], boards[look], (Headphones)phones[look]);
+                        int[] coats = { 0, 4, 2, 4, 1, 0, 2 }, boards = { 0, 3, 2, 3, 1, 0, 2 }, phones = { 0, 1, 2, 0, 1, 1, 2 }, pads = { 0, 0, 0, 0, 0, 1, 3 };
+                        Paint(g, 8, 2, 1, cat, false, Coats.Cats[coats[look]], boards[look], (Headphones)phones[look], false, pads[look]);
+                        Paint(g, 384, 2, 1, dog, true, Coats.Dogs[coats[look]], boards[look], (Headphones)phones[look], false, pads[look]);
                     }
                     b.Save(Path.Combine(dir, "f" + f.ToString("000") + ".png"), ImageFormat.Png);
                 }
@@ -131,14 +144,46 @@ namespace Teclapatas
                 play.Step(1 / 60f);
             }
             Save(dir, "play", play, false, Coats.Cats[2], 2, Headphones.Gamer);
+            Save(dir, "pad", Gamepad(1), true, Coats.Dogs[0], 0, Headphones.Classic, false, 1);
+            for (int i = 0; i < 3; i++)
+            {
+                PetAnimator hot = Gamepad(1 + i);
+                hot.Mood = Mood.Fast; hot.Grimace = i;
+                Save(dir, "hot" + i, hot, i == 1, i == 1 ? Coats.Dogs[0] : Coats.Cats[i == 0 ? 0 : 4], i == 2 ? 3 : 0, (Headphones)i, false, i == 2 ? 7 : 1);
+            }
+            var charged = Gamepad(0);
+            charged.Battery = new BatteryLevels { Mouse = 82, Keyboard = 38, Pad = 15 };
+            Save(dir, "battery", charged, false, Coats.Cats[0], 0, Headphones.None, false, 1);
+            var desk = Simulate(Mood.Idle);
+            desk.Battery = charged.Battery;
+            Save(dir, "battery2", desk, true, Coats.Dogs[1], 2, Headphones.None);
+            int[] keys = { 0, 0, 2, 2, 0, 1, 2, 3 };
+            for (int i = 0; i < Pads.All.Length; i++)
+                Save(dir, "pad" + i, Gamepad(i == 0 ? 0 : 1 + i % 4), i % 2 == 1, i % 2 == 1 ? Coats.Dogs[i / 2 + (i == 7 ? 1 : 0)] : Coats.Cats[i / 2], keys[i], (Headphones)(i % 3), false, i);
             Save(dir, "left", play, false, Coats.Cats[2], 2, Headphones.Gamer, true);
         }
 
-        private static void Save(string dir, string name, PetAnimator a, bool dog, Coat c, int keyboard, Headphones h, bool leftHanded = false)
+        private static PetAnimator Gamepad(int pose)
+        {
+            var a = new PetAnimator(4);
+            var s = new PadState();
+            a.Pad(s);
+            for (int f = 0; f < 60; f++) a.Step(1 / 60f);
+            s.Left.X = pose == 1 ? 1 : pose == 2 ? -1 : 0.4f;
+            s.Left.Y = pose == 3 ? 0.9f : 0;
+            s.Right.Trigger = pose == 2 ? 1 : 0;
+            a.Pad(s);
+            for (int f = 0; f < 50; f++) a.Step(1 / 60f);
+            if (pose > 0) { s.Right.Buttons = 1; s.Face = pose; a.Pad(s); }
+            for (int f = 0; f < 3; f++) a.Step(1 / 60f);
+            return a;
+        }
+
+        private static void Save(string dir, string name, PetAnimator a, bool dog, Coat c, int keyboard, Headphones h, bool leftHanded = false, int pad = 0)
         {
             using (var b = new Bitmap(PetRenderer.Width * 2, PetRenderer.Height * 2, PixelFormat.Format32bppPArgb))
             {
-                using (Graphics g = Graphics.FromImage(b)) Renderer.Draw(g, 2, a, dog, c, Keyboards.All[keyboard], h, leftHanded);
+                using (Graphics g = Graphics.FromImage(b)) Renderer.Draw(g, 2, a, dog, c, Keyboards.All[keyboard], h, Pads.All[pad], leftHanded);
                 b.Save(Path.Combine(dir, name + ".png"), ImageFormat.Png);
             }
         }
@@ -149,7 +194,7 @@ namespace Teclapatas
             a.Step(0.01f);
             using (var full = new Bitmap(PetRenderer.Width * 2, 312 * 2, PixelFormat.Format32bppPArgb))
             {
-                using (Graphics g = Graphics.FromImage(full)) Renderer.Draw(g, 2, a, false, Coats.Cats[0], Keyboards.All[0], Headphones.None, false);
+                using (Graphics g = Graphics.FromImage(full)) Renderer.Draw(g, 2, a, false, Coats.Cats[0], Keyboards.All[0], Headphones.None, Pads.All[0], false);
                 using (Bitmap head = full.Clone(new Rectangle(224, 74, 400, 400), PixelFormat.Format32bppPArgb))
                     head.Save(Path.Combine(dir, "icon.png"), ImageFormat.Png);
             }
